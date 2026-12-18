@@ -1,6 +1,6 @@
 /* Acab service worker: cache-first för appskalet så appen funkar offline.
    Själva skuldlistan ligger krypterad i localStorage, aldrig i cachen. */
-const CACHE = 'acab-v3';
+const CACHE = 'acab-v4';
 const ASSETS = [
   '.', 'index.html', 'style.css', 'core.js', 'app.js',
   'manifest.webmanifest',

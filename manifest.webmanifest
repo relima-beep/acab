@@ -1,1 +1,38 @@
-{"background_color": "#101418", "description": "Privat skuldlista med PIN-lås och kryptering. Funkar offline.", "display": "standalone", "icons": [{"purpose": "any", "sizes": "any", "src": "icons/icon.svg", "type": "image/svg+xml"}], "lang": "sv", "name": "Acab – skuldlista", "orientation": "portrait", "scope": ".", "short_name": "Acab", "start_url": ".", "theme_color": "#101418"}
+{
+  "background_color": "#101418",
+  "description": "Privat skuldlista med PIN-lås och kryptering. Funkar offline.",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "https://wsrv.nl/?url=relima-beep.github.io/acab/icons/icon.svg&w=192&h=192&output=png&bg=101418",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://wsrv.nl/?url=relima-beep.github.io/acab/icons/icon.svg&w=512&h=512&output=png&bg=101418",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "https://wsrv.nl/?url=relima-beep.github.io/acab/icons/icon.svg&w=512&h=512&output=png&bg=101418",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "lang": "sv",
+  "name": "Acab – skuldlista",
+  "orientation": "portrait",
+  "scope": ".",
+  "short_name": "Acab",
+  "start_url": ".",
+  "theme_color": "#101418"
+}
