@@ -69,3 +69,9 @@ width:60px;height:60px;border-radius:50%;font-size:30px;background:var(--accent)
 color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.45);z-index:15}
 a{color:var(--accent)}
 small{color:var(--muted)}
+
+/* Plus/minus-fält */
+.amountgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}
+.amountgrid label{font-weight:600}
+.plusfield{color:var(--green)} .minusfield{color:var(--red)}
+.plusfield input{border-color:var(--green)} .minusfield input{border-color:var(--red)}

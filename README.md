@@ -20,7 +20,7 @@ för själva listan – all data stannar krypterad på enheten.
   `−500` (avbetalning eller du skyldig), snabbknappar, anteckning,
   historik med datum och löpande saldo, radera post, nollställ
   (motpost, historiken behålls), byt namn, radera person.
-- **PIN + kryptering:** PIN 4–6 siffror sätts första gången och krävs
+- **PIN + kryptering:** PIN/lösenord 6–32 tecken (siffror och/eller bokstäver; gammal kort PIN låser fortfarande upp men appen uppmanar att byta) sätts första gången och krävs
   **varje öppning**; appen låser sig när den lämnar förgrunden.
   Hela listan lagras AES-256-GCM-krypterad (WebCrypto) med nyckel
   härledd från PIN via PBKDF2-HMAC-SHA256, 120 000 iterationer.

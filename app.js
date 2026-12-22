@@ -43,17 +43,23 @@ function renderPin() {
     <div class="pinwrap">
       <h1>Acab</h1>
       <p class="muted" id="pinmsg">${first
-        ? 'Välj en PIN-kod (4–6 siffror). Den krävs varje gång du öppnar appen och krypterar listan. Glömd PIN går inte att återställa.'
-        : 'Ange din PIN-kod'}</p>
-      <div class="dots" id="dots">○○○○</div>
+        ? 'Välj en PIN-kod eller ett lösenord (6–32 tecken, siffror och/eller bokstäver). Den krävs varje gång du öppnar appen och krypterar listan. Glömd PIN går inte att återställa.'
+        : 'Ange din PIN-kod / ditt lösenord'}</p>
+      <input id="pinfield" type="password" maxlength="32" autocomplete="current-password"
+        placeholder="${first ? 'Ny PIN / lösenord (minst 6 tecken)' : 'PIN / lösenord'}"
+        style="text-align:center;font-size:20px">
+      <div class="dots" id="dots">○○○○○○</div>
       <div class="err" id="pinerr"></div>
       <div class="keypad" id="keypad"></div>
     </div>`;
   const dots = document.getElementById('dots');
+  const pinField = document.getElementById('pinfield');
+  pinField.oninput = () => { entered = pinField.value; draw(); };
   const err = document.getElementById('pinerr');
   const msg = document.getElementById('pinmsg');
   const draw = () => {
-    const n = Math.max(entered.length, 4);
+    if (pinField.value !== entered) pinField.value = entered;
+    const n = Math.max(entered.length, 6);
     dots.textContent = '●'.repeat(entered.length) + '○'.repeat(Math.max(0, n - entered.length));
   };
   const lockedUntil = st.until || 0;
@@ -66,7 +72,12 @@ function renderPin() {
   if (checkLock()) timer = setInterval(() => { if (!checkLock()) { err.textContent = ''; clearInterval(timer); } }, 500);
 
   async function submit() {
-    if (entered.length < 4) return;
+    entered = pinField.value;
+    if (stage === 'set' && !C.isValidNewPin(entered)) {
+      err.textContent = 'PIN/lösenord ska vara 6–32 tecken, bara siffror och bokstäver.';
+      return;
+    }
+    if (stage === 'unlock' && !entered) return;
     if (stage === 'set') {
       firstPin = entered; entered = ''; stage = 'confirm';
       msg.textContent = 'Upprepa PIN-koden'; draw(); return;
@@ -75,7 +86,7 @@ function renderPin() {
       if (entered !== firstPin) {
         err.textContent = 'PIN-koderna matchar inte. Börja om.';
         entered = ''; firstPin = ''; stage = 'set';
-        msg.textContent = 'Välj en PIN-kod (4–6 siffror)'; draw(); return;
+        msg.textContent = 'Välj en PIN-kod eller ett lösenord (6–32 tecken)'; draw(); return;
       }
       pin = entered; ledger = C.emptyLedger();
       await save(); setLockState({ fails: 0, until: 0 });
@@ -108,9 +119,9 @@ function renderPin() {
     b.onclick = () => {
       if (k === 'C') entered = '';
       else if (k === '⌫') entered = entered.slice(0, -1);
-      else if (entered.length < 6) entered += k;
+      else if (entered.length < 32) entered += k;
+      err.textContent = '';
       draw();
-      if (entered.length === 6) submit();
     };
     pad.appendChild(b);
   }
@@ -132,6 +143,16 @@ function summaryHtml() {
       <div class="val ${net >= 0 ? 'green' : 'red'}">${fmt(net)}</div></div>
   </div>`;
 }
+function weakPinBanner() {
+  if (!pin || !C.isWeakLegacyPin(pin)) return '';
+  return `<div class="banner">⚠️ Din PIN är kortare än 6 tecken. Den fungerar
+    fortfarande, men byt till minst 6 tecken eller ett längre lösenord för
+    bättre skydd. <button id="bannerChangePin" style="margin-left:8px">Byt nu</button></div>`;
+}
+function bindWeakPin() {
+  const b = document.getElementById('bannerChangePin');
+  if (b) b.onclick = changePinDialog;
+}
 function backupBanner() {
   if (!C.backupDue(ledger.lastBackupAt, Date.now())) return '';
   return `<div class="banner">⚠️ ${ledger.lastBackupAt
@@ -142,7 +163,7 @@ function backupBanner() {
 function personRow(x, cls) {
   return `<button class="person" data-person="${x.person.id}">
     <span class="grow"><span class="name">${esc(x.person.name)}</span></span>
-    <span class="bal ${cls}">${fmt(x.balance)}</span></button>`;
+    <span class="bal ${cls}">${x.balance < 0 ? '−' : x.balance > 0 && x.person.longTerm ? '+' : ''}${fmt(Math.abs(x.balance))}</span></button>`;
 }
 function bindPersons() {
   document.querySelectorAll('[data-person]').forEach(el =>
@@ -167,8 +188,13 @@ function renderSkulder() {
   const inList = C.owedToMe(ledger).filter(match);
   const outList = C.iOwe(ledger).filter(match);
   const done = C.settled(ledger).filter(p => !q || p.name.toLowerCase().includes(q));
+  const longTerm = C.longTermPersons(ledger).filter(x => match(x.person));
+  const ltIn = C.longTermPersons(ledger).filter(x => x.balance > 0)
+    .reduce((s2, x) => s2 + x.balance, 0);
+  const ltOut = C.longTermPersons(ledger).filter(x => x.balance < 0)
+    .reduce((s2, x) => s2 - x.balance, 0);
   $app.innerHTML = `<h1>Acab</h1><p class="muted">Skuldlista</p>
-    ${backupBanner()}${summaryHtml()}
+    ${weakPinBanner()}${backupBanner()}${summaryHtml()}
     <input id="search" type="search" placeholder="Sök namn…" value="${esc(search)}">
     <h2>Är skyldiga mig</h2>
     ${inList.length ? inList.map(x => personRow(x, 'green')).join('')
@@ -176,6 +202,13 @@ function renderSkulder() {
     <h2>Jag är skyldig</h2>
     ${outList.length ? outList.map(x => personRow(x, 'red')).join('')
       : '<p class="muted">Du är inte skyldig någon pengar.</p>'}
+    ${ledger.persons.some(p => p.longTerm) ? `<h2>Långtidsavbetalare</h2>
+      <p class="muted">Långsiktiga avbetalningar, hålls isär från vanliga listorna.
+      Netto här: ${fmt(C.longTermNetOre(ledger))} (in ${fmt(ltIn)}, ut ${fmt(ltOut)}).</p>`
+      + (longTerm.length ? longTerm.map(x => personRow(
+          { person: x.person, balance: x.balance },
+          x.balance > 0 ? 'green' : x.balance < 0 ? 'red' : 'muted')).join('')
+        : '<p class="muted">Ingen träff i sökningen.</p>') : ''}
     ${done.length ? `<h2>Avslutade / noll</h2>` + done.map(p =>
       personRow({ person: p, balance: 0 }, 'muted')).join('') : ''}
     <button class="fab" id="addPerson" aria-label="Lägg till person">+</button>
@@ -186,14 +219,18 @@ function renderSkulder() {
     const s2 = document.getElementById('search'); s2.focus();
     s2.setSelectionRange(pos, pos); };
   document.getElementById('addPerson').onclick = addPersonDialog;
-  bindPersons(); bindTabs();
+  bindPersons(); bindTabs(); bindWeakPin();
 }
 
 function renderTotalt() {
   const tin = C.totalOwedToMe(ledger), tout = C.totalIOwe(ledger), net = C.netOre(ledger);
   const max = Math.max(tin, tout, 1);
   const all = [...C.owedToMe(ledger).map(x => ({ ...x, cls: 'green', sign: '+' })),
-               ...C.iOwe(ledger).map(x => ({ ...x, cls: 'red', sign: '−' }))]
+               ...C.iOwe(ledger).map(x => ({ ...x, cls: 'red', sign: '−' })),
+               ...C.longTermPersons(ledger).filter(x => x.balance !== 0)
+                 .map(x => ({ person: x.person, balance: Math.abs(x.balance),
+                   cls: x.balance > 0 ? 'green' : 'red',
+                   sign: x.balance > 0 ? '+' : '−' }))]
     .sort((a, b) => b.balance - a.balance);
   const pmax = Math.max(...all.map(x => x.balance), 1);
   $app.innerHTML = `<h1>Totalt</h1>${backupBanner()}
@@ -208,6 +245,10 @@ function renderTotalt() {
       <p class="muted">${net > 0 ? 'Andra är totalt skyldiga dig mer än du är skyldig dem.'
         : net < 0 ? 'Du är totalt skyldig mer än andra är skyldiga dig.'
         : 'Allt är jämnt – ingen skuld åt något håll.'}</p></div>
+    ${ledger.persons.some(p => p.longTerm) ? `<div class="card">
+      <div class="muted">LÅNGTIDSAVBETALARE (ingår i totalerna ovan)</div>
+      <div class="big ${C.longTermNetOre(ledger) >= 0 ? 'green' : 'red'}">${fmt(C.longTermNetOre(ledger))}</div>
+      <p class="muted">Netto för ${C.longTermPersons(ledger).length} person(er).</p></div>` : ''}
     <h2>Fördelning per person</h2>
     ${all.length ? all.map(x => `
       <button class="person" data-person="${x.person.id}">
@@ -223,7 +264,7 @@ function renderTotalt() {
 function renderSettings() {
   const last = ledger.lastBackupAt
     ? new Date(ledger.lastBackupAt).toLocaleString('sv-SE') : 'aldrig';
-  $app.innerHTML = `<h1>Inställningar</h1>${backupBanner()}
+  $app.innerHTML = `<h1>Inställningar</h1>${weakPinBanner()}${backupBanner()}
     <h2>Säkerhetskopia</h2>
     <div class="card">
       <label>Din e-post (backupen skickas till dig själv)
@@ -245,7 +286,7 @@ function renderSettings() {
       Glömd PIN går inte att återställa – backupfilen är räddningen.</p>
     </div>
     <h2>Om</h2>
-    <div class="card"><p class="muted">Acab webbapp v1.0 – samma
+    <div class="card"><p class="muted">Acab webbapp v1.2 – samma
     backupformat som Android-appen, så en .acab-fil kan flyttas mellan
     iPhone och Android. Ingen data lämnar enheten utom backupen du
     själv skickar.</p></div>
@@ -260,7 +301,7 @@ function renderSettings() {
   fileInput.onchange = () => { if (fileInput.files[0]) importBackup(fileInput.files[0]); };
   document.getElementById('changePin').onclick = changePinDialog;
   document.getElementById('lockNow').onclick = lock;
-  bindPersons(); bindTabs();
+  bindPersons(); bindTabs(); bindWeakPin();
 }
 
 /* ---------- Personvy ---------- */
@@ -281,12 +322,19 @@ function renderPerson() {
   $app.innerHTML = `
     <button id="back">‹ Tillbaka</button>
     <h1>${esc(p.name)}</h1>
+    ${p.longTerm ? '<p class="muted"><b>🕰 Långtidsavbetalare</b></p>' : ''}
     <div class="card"><div class="muted">${bal > 0 ? esc(p.name) + ' är skyldig dig'
       : bal < 0 ? 'Du är skyldig ' + esc(p.name) : 'Ingen skuld åt något håll'}</div>
       <div class="big ${bal > 0 ? 'green' : bal < 0 ? 'red' : ''}">${fmt(Math.abs(bal))}</div></div>
     <div class="card">
-      <label>Belopp med tecken (+ = skyldig dig mer, − = avbetalning / du skyldig)
-        <input id="amount" inputmode="decimal" placeholder="t.ex. +500 eller −250"></label>
+      <p class="muted">+ Plus: ${esc(p.name)} blir skyldig dig mer.<br>
+      − Minus: skulden minskar (avbetalning), eller du blir skyldig ${esc(p.name)}.</p>
+      <div class="amountgrid">
+        <label class="plusfield">+ Plus
+          <input id="amountPlus" inputmode="decimal" placeholder="t.ex. 500"></label>
+        <label class="minusfield">− Minus
+          <input id="amountMinus" inputmode="decimal" placeholder="t.ex. 250"></label>
+      </div>
       <div class="quick">
         <button data-quick="100">+100</button><button data-quick="500">+500</button>
         <button data-quick="-100">−100</button><button data-quick="-500">−500</button>
@@ -294,6 +342,9 @@ function renderPerson() {
       <input id="note" placeholder="Anteckning (valfri)">
       <button class="primary" id="addEntry" style="width:100%">Lägg till</button>
     </div>
+    <button id="toggleLongTerm" style="width:100%;margin:8px 0">${p.longTerm
+      ? 'Flytta tillbaka till vanliga listan'
+      : 'Markera som långtidsavbetalare'}</button>
     <div class="row">
       <button id="settle" class="grow">Nollställ skuld</button>
       <button id="rename" class="grow">Byt namn</button>
@@ -303,14 +354,24 @@ function renderPerson() {
     <div class="card">${hist || '<p class="muted">Inga poster ännu.</p>'}</div>
     ${tabsHtml()}`;
   document.getElementById('back').onclick = () => { openPersonId = null; render(); };
-  const amountEl = document.getElementById('amount');
+  const plusEl = document.getElementById('amountPlus');
+  const minusEl = document.getElementById('amountMinus');
+  plusEl.oninput = () => { if (plusEl.value) minusEl.value = ''; };
+  minusEl.oninput = () => { if (minusEl.value) plusEl.value = ''; };
   document.querySelectorAll('[data-quick]').forEach(b =>
-    b.onclick = () => { amountEl.value = b.dataset.quick; amountEl.focus(); });
+    b.onclick = () => {
+      const v = b.dataset.quick.replace('+', '').replace('-', '');
+      if (b.dataset.quick.startsWith('+')) { plusEl.value = v; minusEl.value = ''; plusEl.focus(); }
+      else { minusEl.value = v; plusEl.value = ''; minusEl.focus(); }
+    });
   document.getElementById('addEntry').onclick = async () => {
-    const ore = C.parseOre(amountEl.value);
-    if (!ore) { alert('Skriv ett belopp, t.ex. +500 eller −250.'); return; }
+    const ore = C.parseSignedOre(plusEl.value, minusEl.value);
+    if (!ore) { alert('Skriv beloppet i antingen + Plus- eller − Minus-fältet.'); return; }
     C.addEntry(ledger, p.id, ore, document.getElementById('note').value);
     await save(); render();
+  };
+  document.getElementById('toggleLongTerm').onclick = async () => {
+    p.longTerm = !p.longTerm; await save(); render();
   };
   document.getElementById('settle').onclick = async () => {
     if (!C.settle(ledger, p.id)) { alert('Skulden är redan noll.'); return; }
@@ -355,28 +416,39 @@ function closeSheet() { const m = document.getElementById('modal'); if (m) m.rem
 function addPersonDialog() {
   sheet(`<h3>Lägg till person</h3>
     <input id="pname" placeholder="Namn">
-    <input id="pamount" inputmode="decimal"
-      placeholder="Startbelopp (valfritt, + = skyldig dig)">
+    <p class="muted">Startbelopp (valfritt). + Plus = skyldig dig. − Minus = du skyldig.</p>
+    <div class="amountgrid">
+      <label class="plusfield">+ Plus
+        <input id="pamountPlus" inputmode="decimal" placeholder="t.ex. 500"></label>
+      <label class="minusfield">− Minus
+        <input id="pamountMinus" inputmode="decimal" placeholder="t.ex. 250"></label>
+    </div>
+    <label style="display:flex;gap:8px;align-items:center">
+      <input id="plongterm" type="checkbox" style="width:auto">
+      Långtidsavbetalare (egen sektion)</label>
     <button class="primary" id="ok" style="width:100%">Lägg till</button>`, async () => {
     const name = document.getElementById('pname').value.trim();
     if (!name) { alert('Skriv ett namn.'); return; }
-    const p = C.addPerson(ledger, name);
-    const ore = C.parseOre(document.getElementById('pamount').value);
+    const p = C.addPerson(ledger, name, Date.now(),
+      document.getElementById('plongterm').checked);
+    const ore = C.parseSignedOre(
+      document.getElementById('pamountPlus').value,
+      document.getElementById('pamountMinus').value);
     if (ore) C.addEntry(ledger, p.id, ore, 'Startbelopp');
     await save(); closeSheet(); openPersonId = p.id; render();
   });
 }
 function changePinDialog() {
   sheet(`<h3>Byt PIN-kod</h3>
-    <input id="oldPin" inputmode="numeric" type="password" placeholder="Nuvarande PIN">
-    <input id="newPin" inputmode="numeric" type="password" placeholder="Ny PIN (4–6 siffror)">
-    <input id="newPin2" inputmode="numeric" type="password" placeholder="Upprepa ny PIN">
+    <input id="oldPin" type="password" maxlength="32" placeholder="Nuvarande PIN / lösenord">
+    <input id="newPin" type="password" maxlength="32" placeholder="Ny PIN / lösenord (6–32 tecken)">
+    <input id="newPin2" type="password" maxlength="32" placeholder="Upprepa ny PIN / lösenord">
     <button class="primary" id="ok" style="width:100%">Byt PIN</button>`, async () => {
     const oldPin = document.getElementById('oldPin').value;
     const a = document.getElementById('newPin').value;
     const b = document.getElementById('newPin2').value;
     if (oldPin !== pin) { alert('Fel nuvarande PIN.'); return; }
-    if (!/^\d{4,6}$/.test(a)) { alert('Ny PIN ska vara 4–6 siffror.'); return; }
+    if (!C.isValidNewPin(a)) { alert('Ny PIN/lösenord ska vara 6–32 tecken, bara siffror och bokstäver.'); return; }
     if (a !== b) { alert('PIN-koderna matchar inte.'); return; }
     pin = a; await save(); closeSheet();
     alert('PIN-koden är bytt. Gamla backuper öppnas med gamla PIN-koden.');
@@ -413,7 +485,7 @@ function importBackup(file) {
   sheet(`<h3>Importera backup</h3>
     <p class="muted">Filen: ${esc(file.name)}<br>
     Ange PIN-koden backupen skapades med. Nuvarande lista ersätts helt.</p>
-    <input id="impPin" inputmode="numeric" type="password" placeholder="Backupens PIN">
+    <input id="impPin" type="password" maxlength="32" placeholder="Backupens PIN / lösenord">
     <button class="primary" id="ok" style="width:100%">Importera</button>`, async () => {
     const impPin = document.getElementById('impPin').value;
     try {
